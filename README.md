@@ -2,172 +2,220 @@
 
 Play Japanese RPG Maker games in English, without decompiling each game by hand.
 
-It has two modes:
-
-| Mode | Works with | How | Quality |
-|---|---|---|---|
-| **`rpgtl translate`** (file mode) | RPG Maker **XP, VX, VX Ace, MV, MZ** | Reads the game's data files, translates every line once, writes them back (originals are backed up). | Best: the whole game, menus included, no lag, no OCR mistakes. |
-| **`rpgtl overlay`** (screen mode) | **Any game**: RPG Maker 2000/2003, Wolf RPG, visual novels... | Watches the game's text box, reads it with OCR and draws the translation on top. | Depends on OCR; good on clean fonts. |
+| Mode | Use it for | What it does |
+|---|---|---|
+| **File mode** (`rpgtl translate`) | RPG Maker **XP, VX, VX Ace, MV, MZ** | Translates the game's data files once, menus included. Best quality, no lag. |
+| **Overlay mode** (`rpgtl overlay`) | **Any other game**: RPG Maker 2000/2003, Wolf RPG, visual novels... | Reads the game's text box from the screen (OCR) and shows the English on top. |
 
 Use file mode whenever it supports the game, and the overlay for everything else.
 
-Both modes share one **translation memory** (`memory.sqlite`). A line translated once is never sent to a translator again, in any game. Menu terms, common phrases and recurring names come back for free.
+Both modes share one **translation memory**. A line translated once is never translated again, in any game, so similar games and sequels get faster and cheaper over time.
 
-| Item | Version |
-|---|---|
-| rpgtl | 0.1.0 (`rpgtl/__init__.py`) |
-| Python | 3.11+ |
+## 1. Install
 
-## Install
+You need **Python 3.11 or newer** from [python.org](https://www.python.org/downloads/). Tick "Add Python to PATH" when installing.
 
-```bash
-pip install -e .              # file mode only: no dependencies
-pip install -e ".[overlay]"   # plus the screen overlay (PySide6, mss, OCR bindings)
-```
+**Windows:** double-click `windows\install.bat`.
 
-On Windows, double-click `windows\install.bat`.
-
-## File mode
+**Any system:**
 
 ```bash
-rpgtl info      "D:\Games\SomeGame"     # engine and how much text there is
-rpgtl translate "D:\Games\SomeGame"     # translate and write the game
+pip install -e ".[overlay]"
 ```
 
-Point it at the folder that contains `Game.exe`. On Windows you can also drag the folder onto `windows\Translate game (drop folder here).bat`.
+Run this in this folder. Leave out `[overlay]` if you only want file mode, which needs no extra packages.
 
-What it does:
+Check it works:
 
-1. Detects the engine: `www/data/*.json` (MV), `data/*.json` + `rmmz_*.js` (MZ), `*.rvdata2` / `Game.rgss3a` (VX Ace), `*.rvdata` / `Game.rgss2a` (VX), `*.rxdata` / `Game.rgssad` (XP).
-2. Backs up the original data files to `<game>/rpgtl/backup/`. Encrypted RGSS archives are unpacked into the game folder and the archive is renamed to `*.rpgtl-off`, because the game prefers the archive over loose files.
-3. Collects the text:
-   - dialogue (`Show Text`), choices, scrolling text, name/nickname/profile changes, and the MZ speaker name;
-   - database names, descriptions, battle and state messages;
-   - system terms and the game title.
-4. Translates the lines that are not in the translation memory, then writes the data files.
+```bash
+rpgtl test
+```
 
-Text handling:
+This translates one sample line with the default translator (Google, free, needs internet).
 
-- **Control codes** (`\C[2]`, `\N[1]`, `\V[3]`, `\I[64]`, `\{`, `%1`, plugin codes) never reach the translator. They become `{0}` placeholders and are put back afterwards. A code the translator drops is appended rather than lost.
-- **Line breaks:** Japanese lines are joined before translation, because a Japanese sentence wraps anywhere. The English is then word-wrapped to the message window, and a narrower width is used when a face graphic is shown. Text longer than one window continues on a new page.
-- **Speaker lines** such as `【アリス】` or `アリス：` on the first line are translated on their own and repeated at the top of each page.
-- **Battle messages** that follow a name (`は毒にかかった！`) come out as ` was poisoned!`.
-- **Left alone:** script calls, comments, plugin commands, conditional branches, notes, event names and `Scripts.*`. Games and plugins parse these, so translating them would break the game.
+## 2. Translate an RPG Maker game (file mode)
 
-### Fixing lines by hand
+**Easiest (Windows):** drag the game's folder, the one containing `Game.exe`, onto `windows\Translate game (drop folder here).bat`. Wait for it to finish, then start the game as usual.
 
-Every run writes `<game>/rpgtl/strings.json`, with the original text as the key and the translation as the value. Edit any value, then run:
+**Command line:**
+
+```bash
+rpgtl info      "D:\Games\SomeGame"
+rpgtl translate "D:\Games\SomeGame"
+```
+
+`info` shows which RPG Maker version the game uses and how much Japanese text it has. `translate` translates the game and writes the English into it.
+
+The first run of a big game can take a while. If it stops (internet drops, you press Ctrl+C), run the same command again: it continues where it left off.
+
+What gets translated:
+
+- dialogue and choices;
+- item, skill, actor and enemy names, and descriptions;
+- battle messages, menu terms and the game title.
+
+What is left alone on purpose: script code, plugin commands and notes. Changing those would break the game.
+
+### Fix a bad line
+
+1. Open `<game folder>\rpgtl\strings.json` in a text editor. Each entry is `"Japanese original": "English translation"`.
+2. Change the English you don't like and save.
+3. Run:
 
 ```bash
 rpgtl apply "D:\Games\SomeGame"
 ```
 
-Your edits are stored in the translation memory as `manual`. They beat machine translations in this game and in any other game that has the same line.
+Your fixes are remembered and reused in every other game that has the same line.
 
-### Undo
+### Undo everything
 
 ```bash
 rpgtl restore "D:\Games\SomeGame"
 ```
 
-This puts the original files back, removes anything that was unpacked, and renames the archive back. `strings.json` is kept, so translating again later is instant.
+Or drag the folder onto `windows\Restore game (drop folder here).bat`. The game goes back exactly to how it was. Your `strings.json` is kept, so translating again later is instant.
 
-### Message width
+### Text runs off the edge of the message box
 
-The defaults fit the stock fonts:
+Some games use a bigger font or a different window. Translate again with a smaller width:
 
-| Engine | Width (half-width characters) | With a face |
+```bash
+rpgtl translate "D:\Games\SomeGame" --width 46 --face-width 36
+```
+
+`--width` is the line length in characters; `--face-width` is used when a character portrait is shown. The defaults are:
+
+| Engine | Width | With a face |
 |---|---|---|
 | MV | 54 | 42 |
 | MZ | 58 | 46 |
 | VX / VX Ace | 44 | 34 |
 | XP | 42 | — |
 
-If a game uses a bigger font or a wider window, override them per run with `--width 48 --face-width 38`, or in `config.toml` under `[wrap]`.
+## 3. Translate any game on screen (overlay mode)
 
-## Translators
-
-Pick one with `-b`, or set `backend` in `config.toml`. Check that one works with `rpgtl test -b ollama`.
-
-| Backend | Needs | Notes |
-|---|---|---|
-| `google` (default) | internet | Free web endpoint, no key. Fine for a first pass; rate limited on huge games. |
-| `deepl` | `DEEPL_API_KEY` env var | Good quality. The free API tier allows 500k characters a month. |
-| `ollama` | [Ollama](https://ollama.com) running locally | **Offline, best for slang and context.** Sends batches of consecutive lines so it sees the conversation. Try `ollama pull qwen2.5:7b` (or a 14b/32b model if your GPU fits it), then `-b ollama -m qwen2.5:7b`. |
-| `openai` | any OpenAI-compatible server | LM Studio, llama.cpp `server`, KoboldCpp, text-generation-webui, OpenRouter... Set `url`/`model` in config, with the key in the env var named by `api_key_env`. |
-| `sugoi` | Sugoi Translator offline server | A popular offline Japanese→English model, port 14366. |
-| `dummy` | nothing | Wraps text in `EN<...>`. For testing. |
-
-The glossary in `config.toml` pins names, for example `"アリス" = "Alice"`. Exact matches are used as-is, and LLM backends get the glossary in their prompt.
-
-If a run is interrupted or the translator fails, everything translated so far is already in the memory. Run the same command again to resume.
+1. Start the game and get to a screen with text.
+2. Run `windows\Overlay (select text box).bat`, or:
 
 ```bash
-rpgtl cache stats                       # entries per backend
-rpgtl cache export memory.json          # back up / share
-rpgtl cache import memory.json          # also accepts a game's strings.json
-rpgtl cache clear google                # forget one backend's translations
-rpgtl translate GAME --no-cache -b ollama   # retranslate with a better backend
+rpgtl overlay --select
 ```
 
-## Overlay mode
+3. Drag a box tightly around the game's text window.
+4. Play. The English appears over the text box about a second after each line finishes typing.
 
-```bash
-rpgtl overlay --select           # start the game, then drag a box around its text window
-rpgtl overlay                    # reuse the last box
-rpgtl overlay --window "ゲーム" --select   # Windows: the box follows the game window
-rpgtl overlay --mode full --window "Game"  # translate every text block in the window in place
-```
+Next time, `rpgtl overlay` (or `windows\Overlay (last box).bat`) reuses the same box.
 
-Every `--interval` seconds (default 1) it compares the box with the last frame. It only runs OCR once the picture has changed and then stopped changing, which waits for typewriter text to finish. The translation therefore appears about a second after a line finishes, and nothing is redone while the text sits still. `--interval 10` checks less often.
+A tray icon (**訳**) lets you pause, translate again now, hide the overlay, show the Japanese too, copy the Japanese text, or quit. Mouse clicks go straight through the overlay to the game.
 
-Box mode draws one panel over the text box on Windows, and below it elsewhere (`--position over|below|above`). The overlay is click-through, and on Windows 10 2004+ it is hidden from screen capture, so it can cover the Japanese text it reads. A tray icon (訳) has Pause, Translate again, Hide, Show Japanese too, Copy Japanese text and Quit.
+Useful options:
 
-OCR engines (`--ocr`, default `auto`):
-
-| Engine | Setup | Notes |
-|---|---|---|
-| `windows` | Windows 10/11 Japanese OCR feature. In an admin PowerShell: `Add-WindowsCapability -Online -Name "Language.OCR~~~ja-JP~0.0.1.0"` | Fast, offline, gives text positions. Default on Windows. |
-| `tesseract` | [Tesseract](https://github.com/UB-Mannheim/tesseract/wiki) with Japanese data (Linux: `apt install tesseract-ocr tesseract-ocr-jpn`) | Works everywhere. |
-| `manga-ocr` | `pip install -e ".[manga-ocr]"` (downloads a ~400 MB model) | Most accurate on stylised fonts. Slower, box mode only. |
-
-Tips:
-
-- Make the box tight around the text, not the whole window frame.
-- Pixel fonts at 1x scale OCR poorly. Run the game at 2x/fullscreen where you can.
-- OCR text varies a little between reads, so the overlay hits the translation memory less often than file mode does.
-
-## Not supported in file mode (use the overlay)
-
-- RPG Maker 2000/2003 (`RPG_RT.ldb`), Wolf RPG Editor, and other engines.
-- Games packed into a single exe with Enigma Virtual Box: unpack them first, for example with EVBunpack.
-- Text drawn by custom scripts or plugins from `Scripts.rvdata2` / `plugins.js` (custom menus, plugin parameters). It stays Japanese; the overlay covers it.
-- A plugin or script that looks something up by its Japanese name, such as a notetag naming an element, stops finding it once the name is translated. Keep such a name by mapping it to itself in the glossary: `"炎" = "炎"`.
-
-## Development
-
-```bash
-pip install -e ".[dev,overlay]"
-pytest
-```
-
-The tests build fake XP/VX/VX Ace games with real Ruby `Marshal` output (Ruby must be installed) and check that:
-
-- untouched files stay byte-identical;
-- Ruby can load what rpgtl writes;
-- `restore` gives back exactly the original folder.
-
-Translator backends are tested against a local fake server.
-
-Layout:
-
-| Path | What |
+| Option | What it does |
 |---|---|
-| `rpgtl/engines/rmarshal.py` | Ruby Marshal reader/writer (byte-identical round trip) |
-| `rpgtl/engines/rgssad.py` | RGSSAD v1/v3 archive reader |
-| `rpgtl/engines/events.py` | event commands, shared by XP–MZ |
-| `rpgtl/engines/{mvmz,rgss}.py` | file formats per engine |
-| `rpgtl/project.py` | backup, collect, write, restore |
-| `rpgtl/translators.py` | backends and the translation pipeline |
-| `rpgtl/overlay/` | screen capture, OCR, Qt overlay |
-| `windows/` | double-click launchers |
+| `--window "title"` | Windows only: the box follows the game window when you move it. Use part of the window's title. |
+| `--mode full` | Translate every piece of text in the box in place, not just one text window. |
+| `--position below` | Show the English under the text box instead of over it. |
+| `--interval 10` | Check the screen every 10 seconds instead of every second. |
+| `--font-size 22` | Bigger or smaller English text. |
+
+### OCR setup
+
+The overlay needs an OCR engine to read Japanese:
+
+| Engine | How to get it | Notes |
+|---|---|---|
+| **Windows OCR** (default on Windows) | In PowerShell, run as administrator: `Add-WindowsCapability -Online -Name "Language.OCR~~~ja-JP~0.0.1.0"` | Fast, offline. |
+| **Tesseract** | Windows: [installer](https://github.com/UB-Mannheim/tesseract/wiki), and tick Japanese. Linux: `sudo apt install tesseract-ocr tesseract-ocr-jpn` | Works everywhere. |
+| **manga-ocr** | `pip install -e ".[manga-ocr]"` (about 400 MB download) | Most accurate on fancy fonts, slower. Use with `--ocr manga-ocr`. |
+
+Tips for better OCR:
+
+- Keep the box tight around the text.
+- Run the game at 2x size or fullscreen; tiny pixel fonts read badly.
+
+## 4. Choosing a translator
+
+Add `-b <name>` to any command, or set it once in the config file (section 5).
+
+| Translator | What you need | Good for |
+|---|---|---|
+| `google` (default) | internet | Free, no account. Fine for most games. |
+| `deepl` | a free [DeepL API key](https://www.deepl.com/pro-api) in the `DEEPL_API_KEY` environment variable | Better quality. 500,000 characters a month free. |
+| `ollama` | [Ollama](https://ollama.com) installed, then `ollama pull qwen2.5:7b` | **Offline, best for dialogue and slang.** Larger models (14b, 32b) are better if your graphics card can run them. |
+| `openai` | LM Studio, KoboldCpp or another OpenAI-compatible server | Any local AI model. Set its address in the config. |
+| `sugoi` | Sugoi Translator's offline server running | A popular offline Japanese→English translator. |
+
+Examples:
+
+```bash
+rpgtl translate "D:\Games\SomeGame" -b ollama -m qwen2.5:14b
+rpgtl overlay -b deepl
+```
+
+To redo a game with a better translator, add `--no-cache`. Your hand-made fixes are still kept.
+
+```bash
+rpgtl translate "D:\Games\SomeGame" -b ollama --no-cache
+```
+
+## 5. Settings
+
+On first run a config file is created at:
+
+| System | Path |
+|---|---|
+| Windows | `%APPDATA%\rpgtl\config.toml` |
+| Linux | `~/.local/share/rpgtl/config.toml` |
+| macOS | `~/Library/Application Support/rpgtl/config.toml` |
+
+You can set there:
+
+- the default translator and the Ollama/LM Studio model and address;
+- message widths;
+- overlay font size and opacity;
+- a **glossary**.
+
+Glossary entries fix how names are translated:
+
+```toml
+[glossary]
+"アリス" = "Alice"
+"魔王" = "Demon Lord"
+```
+
+The translation memory (`memory.sqlite`) is in the same folder. Commands for it:
+
+```bash
+rpgtl cache stats                 # how many lines are remembered
+rpgtl cache export memory.json    # back it up or share it
+rpgtl cache import memory.json    # also accepts a game's strings.json
+```
+
+## Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| `No RPG Maker ... data found` | Point at the folder that contains `Game.exe`. For RPG Maker 2000/2003 or other engines, use the overlay. |
+| The game crashes or a menu breaks after translating | Run `rpgtl restore`. A plugin may look things up by their Japanese name; add that name to the glossary mapped to itself (`"炎" = "炎"`) and translate again. |
+| Some menus are still Japanese | They are drawn by the game's own scripts or plugins, which file mode leaves alone. Use the overlay for those screens. |
+| `translation backend failed: HTTP 429` | Google is rate limiting you. Wait and run again (it resumes), or switch to `ollama`/`deepl`. |
+| `OCR unavailable` | Install one of the OCR engines in section 3. |
+| Overlay shows nothing | Make sure the box covers the text and that the text is Japanese. Use the tray icon's "Translate again now". |
+| Game packed as a single exe | Unpack it first (for example with EVBunpack), then translate the unpacked folder. |
+
+## All commands
+
+| Command | What it does |
+|---|---|
+| `rpgtl info GAME` | engine and amount of text |
+| `rpgtl translate GAME` | translate the game (keeps a backup) |
+| `rpgtl translate GAME --no-write` | only fill `strings.json`, don't change the game |
+| `rpgtl extract GAME` | write all Japanese text to `strings.json`, untranslated, for translating by hand |
+| `rpgtl apply GAME` | write the game from your edited `strings.json` |
+| `rpgtl restore GAME` | put the original files back |
+| `rpgtl overlay` | screen translation for any game |
+| `rpgtl cache ...` | manage the translation memory |
+| `rpgtl test "テキスト"` | check that a translator works |
+
+Run any command with `--help` for every option.
